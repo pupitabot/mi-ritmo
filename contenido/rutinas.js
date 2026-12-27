@@ -36,3 +36,6 @@ window.RUTINAS = [
     final: [['Estirar', 180, 'Piernas, espalda, pecho y cuello. Con calma.', '']] }
 ];
 })();
+
+// Plan de caminatas: [minutos, días a la semana]. Solo se sube si tú quieres.
+window.CAMINATAS = [[5, 3], [5, 4], [10, 3], [10, 4], [15, 4], [20, 4], [20, 5], [30, 5]];

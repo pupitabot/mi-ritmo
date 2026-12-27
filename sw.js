@@ -1,5 +1,5 @@
 // Guarda la app para usarla sin internet. Con conexión, siempre busca la versión nueva.
-const CACHE = 'miritmo-app-v1';
+const CACHE = 'miritmo-app-v2';
 const ARCHIVOS = ['./', 'index.html', 'estilos.css', 'app.js', 'manifest.webmanifest', 'icono-180.png', 'icono-512.png', 'contenido/mensajes.js', 'contenido/habitos.js', 'contenido/recetas.js', 'contenido/rutinas.js'];
 self.addEventListener('install', e => { self.skipWaiting(); e.waitUntil(caches.open(CACHE).then(c => c.addAll(ARCHIVOS))); });
 self.addEventListener('activate', e => e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k.startsWith('miritmo-app-') && k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim())));

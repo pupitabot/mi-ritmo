@@ -25,6 +25,7 @@ const esDia = k => /^\d{4}-\d{2}-\d{2}$/.test(k) && clave(aFecha(k)) === k;
 /* ---------- Datos ---------- */
 const TIPOS = ['contador', 'numero', 'animo', 'sino'];
 const MOMENTOS = { desayuno: 'Desayuno', almuerzo: 'Almuerzo', once: 'Once', cena: 'Cena', colacion: 'Colación' };
+const RAPIDO = 15; // minutos que hay para cocinar en un día normal
 const CAIDA = { bien: 'Me cayó bien', pesada: 'Me cayó pesada', hinchada: 'Me hinchó' };
 const SENTIR = { bien: 'Con energía', normal: 'Normal', cansada: 'Me costó' };
 const ANIMOS = ['Muy mal', 'Bajo', 'Normal', 'Bien', 'Muy bien'];
@@ -62,7 +63,8 @@ function ordenar(x) {
   for (const [k, v] of Object.entries(obj(c.marcados))) if (v === true) d.compras.marcados[k] = true;
   d.compras.extras = arr(c.extras).map(e => ({ id: str(e.id, 40) || nuevoId(), texto: str(e.texto, 80), listo: e.listo === true }));
   const a = obj(x.ajustes);
-  d.ajustes = { nombre: str(a.nombre, 40), meta: str(a.meta, 140), sinPeso: a.sinPeso === true, sinComidas: a.sinComidas === true, respaldo: esDia(str(a.respaldo)) ? a.respaldo : '' };
+  d.ajustes = { nombre: str(a.nombre, 40), meta: str(a.meta, 140), sinPeso: a.sinPeso === true, sinComidas: a.sinComidas === true, respaldo: esDia(str(a.respaldo)) ? a.respaldo : '',
+    nivel: Math.round(numero(a.nivel, 0, CAMINATAS.length - 1) || 0), nivelDesde: esDia(str(a.nivelDesde)) ? a.nivelDesde : '' };
   return d;
 }
 function cargar() {
@@ -161,10 +163,10 @@ function vComidas() {
     c = navDia() + `<div class="lista" style="margin:16px 0">${l.map(filaComida).join('') || `<p class="vacio">${MENSAJES.sinComidas}</p>`}</div><button class="boton ancho" data-a="comida">Anotar comida</button>`;
   } else if (t === 'ideas') {
     const fs = [['', 'Todas'], ['desayuno', 'Desayuno'], ['almuerzo', 'Almuerzo'], ['cena', 'Cena'], ['colacion', 'Colación']];
-    c = `<p class="tenue">Todas sin lactosa, para una porción.</p><div class="fichas" style="margin-bottom:16px">${fs.map(([v, n]) => `<button data-a="filtro" data-v="${v}" aria-pressed="${ui.filtro === v}">${n}</button>`).join('')}</div><div class="lista">${RECETAS.filter(r => !ui.filtro || r.momento === ui.filtro).map(r => `<button class="fila" data-a="receta" data-id="${r.id}"><div class="crece"><h3>${r.nombre}</h3><p class="tenue">${MOMENTOS[r.momento]} · ${r.min} min</p></div>${ico('der')}</button>`).join('')}</div>`;
+    c = `<p class="tenue">Todas sin lactosa, para una porción.</p><div class="fichas" style="margin-bottom:16px">${fs.map(([v, n]) => `<button data-a="filtro" data-v="${v}" aria-pressed="${ui.filtro === v}">${n}</button>`).join('')}</div>${[['15 minutos o menos', r => r.min <= RAPIDO], ['Con más tiempo', r => r.min > RAPIDO]].map(([t, si]) => { const l = RECETAS.filter(r => si(r) && (!ui.filtro || r.momento === ui.filtro)); return l.length ? `<h2>${t}</h2><div class="lista">${l.map(r => `<button class="fila" data-a="receta" data-id="${r.id}"><div class="crece"><h3>${r.nombre}</h3><p class="tenue">${MOMENTOS[r.momento]} · ${r.min} min</p></div>${ico('der')}</button>`).join('')}</div>` : ''; }).join('')}`;
   } else if (t === 'semana') {
-    const op = (m, v) => `<option value="">Sin planear</option>` + RECETAS.filter(r => r.momento === 'almuerzo' || r.momento === 'cena').sort((x, y) => (y.momento === m) - (x.momento === m)).map(r => `<option value="${r.id}" ${v === r.id ? 'selected' : ''}>${r.nombre}</option>`).join('');
-    c = navSemana() + `<button class="boton sec ancho" style="margin:16px 0" data-a="proponer">Llenar los espacios vacíos</button><div class="lista">${semanaDe(ui.semana).map(k => `<div class="dia"><h3>${mayus(texto(k, { weekday: 'long', day: 'numeric' }))}</h3>${['almuerzo', 'cena'].map(m => `<label class="fila"><span>${MOMENTOS[m]}</span><select data-c="plan" data-k="${k}" data-m="${m}">${op(m, obj(datos.plan[k])[m])}</select></label>`).join('')}</div>`).join('')}</div>`;
+    const op = (m, v) => `<option value="">Sin planear</option>` + RECETAS.filter(r => r.momento === 'almuerzo' || r.momento === 'cena').sort((x, y) => (y.momento === m) - (x.momento === m) || (x.min > RAPIDO) - (y.min > RAPIDO)).map(r => `<option value="${r.id}" ${v === r.id ? 'selected' : ''}>${r.nombre} (${r.min} min)</option>`).join('');
+    c = navSemana() + `<button class="boton sec ancho" style="margin:16px 0" data-a="proponer">Llenar con platos de 15 minutos</button><div class="lista">${semanaDe(ui.semana).map(k => `<div class="dia"><h3>${mayus(texto(k, { weekday: 'long', day: 'numeric' }))}</h3>${['almuerzo', 'cena'].map(m => `<label class="fila"><span>${MOMENTOS[m]}</span><select data-c="plan" data-k="${k}" data-m="${m}">${op(m, obj(datos.plan[k])[m])}</select></label>`).join('')}</div>`).join('')}</div>`;
   } else c = vCompras();
   return cabecera('Comidas') + pestanas('comidasTab', t, [['registro', 'Registro'], ['ideas', 'Ideas'], ['semana', 'Semana'], ['compras', 'Compras']]) + c;
 }
@@ -185,11 +187,19 @@ function vCompras() {
 }
 
 const minutosSemana = k => semanaDe(k).reduce((s, x) => s + dia(x).ejercicio.reduce((a, e) => a + e.min, 0), 0);
+// Días de la semana con una caminata que alcanza el nivel elegido
+const esCaminata = e => /caminata|camin[eé]|caminar/i.test(e.nombre);
+const diasCaminados = (k, min) => semanaDe(k).filter(x => dia(x).ejercicio.filter(esCaminata).reduce((a, e) => a + e.min, 0) >= min).length;
+function planCaminata() {
+  const a = datos.ajustes, [min, veces] = CAMINATAS[a.nivel], n = diasCaminados(hoyK(), min);
+  const sube = n >= veces && a.nivel < CAMINATAS.length - 1 && a.nivelDesde < lunes(hoyK());
+  return `<h2>Tu plan de caminatas</h2><div class="panel"><div class="fila entre"><p><b>${min} minutos, ${veces} días</b><br><span class="tenue num">${n >= veces ? 'Semana lista' : `Llevas ${n} de ${veces} esta semana`}</span></p><button class="enlace" data-a="nivel">Cambiar</button></div><div class="barra" style="grid-template-columns:repeat(${veces},1fr)" aria-hidden="true">${Array.from({ length: veces }, (_, i) => `<i class="${i < n ? 'si' : ''}"></i>`).join('')}</div><p class="tenue" style="margin-top:10px">${n >= veces ? MENSAJES.planListo : MENSAJES.planCaminata}</p>${sube ? `<button class="boton sec ancho" style="margin-top:12px" data-a="ponNivel" data-v="${a.nivel + 1}">Subir a ${CAMINATAS[a.nivel + 1].join(' minutos, ')} días</button>` : ''}</div>`;
+}
 function vMover() {
   const n = minutosSemana(hoyK());
   return cabecera('Movimiento') + `<p class="mensaje">${n ? `Esta semana llevas ${fmt(n, 0)} minutos.` : MENSAJES.sinMovimiento}</p>` +
-    `<h2>Caminata</h2><div class="panel"><p class="tenue">Toca cuánto caminaste hoy.</p><div class="fichas">${[10, 20, 30, 45].map(m => `<button data-a="caminata" data-v="${m}">${m} min</button>`).join('')}<button data-a="caminata" data-v="">Otro</button></div></div>` +
-    `<h2>Rutinas guiadas</h2><div class="lista">${RUTINAS.map(r => `<button class="fila" data-a="rutina" data-id="${r.id}"><div class="crece"><h3>${r.nombre}</h3><p class="tenue">${r.min} min · ${r.nivel}</p></div>${ico('der')}</button>`).join('')}</div>` +
+    planCaminata() + `<div class="panel"><p class="tenue">Toca cuánto caminaste hoy.</p><div class="fichas">${[5, 10, 15, 20, 30].map(m => `<button data-a="caminata" data-v="${m}">${m} min</button>`).join('')}<button data-a="caminata" data-v="">Otro</button></div></div>` +
+    `<h2>Si prefieres quedarte en casa</h2><div class="lista">${RUTINAS.map(r => `<button class="fila" data-a="rutina" data-id="${r.id}"><div class="crece"><h3>${r.nombre}</h3><p class="tenue">${r.min} min · ${r.nivel}</p></div>${ico('der')}</button>`).join('')}</div>` +
     `<button class="boton sec ancho" style="margin-top:16px" data-a="movimiento">Anotar otro ejercicio</button>` + navDia() +
     `<div class="lista" style="margin-top:12px">${dia(ui.dia).ejercicio.map(filaEjercicio).join('') || `<p class="vacio">Nada anotado este día.</p>`}</div>`;
 }
@@ -198,6 +208,41 @@ function vMover() {
 function serie() {
   const ks = Object.keys(datos.dias).filter(k => datos.dias[k].peso).sort();
   return ks.map(k => { const desde = sumar(k, -6), v = ks.filter(x => x >= desde && x <= k).map(x => datos.dias[x].peso); return { k, p: datos.dias[k].peso, h: datos.dias[k].hinchada, m: v.reduce((a, b) => a + b, 0) / v.length }; });
+}
+/* Pistas de hinchazón: compara los días en que comió algo con los días en que no. */
+const COMUNES = new Set('con sin del los las una uno unos unas por para que mas muy poco poca plato vaso taza taz pan-molde algo comida casa rico rica media medio plancha horno cocido cocida rapida rapido salteado salteados salteada'.split(' '));
+function ingredientesDe(t) {
+  const llano = s => s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+  const r = RECETAS.find(x => llano(x.nombre) === llano(t.trim()));
+  const s = llano(r ? r.ing.map(i => i[0]).join(', ') : t)
+    .replace(/([a-z]+)(?: natural| fresco)? sin lactosa/g, '$1_sin_lactosa').replace(/\bsin [a-z]+/g, ' ');
+  return new Set((s.match(/[a-z_]{3,}/g) || []).map(p => p.includes('_') ? p : p.replace(/([aeiou])s$/, '$1').replace(/([lnr])es$/, '$1')).filter(p => p.length > 2 && !COMUNES.has(p)));
+}
+function pistas() {
+  const ds = Object.values(datos.dias).filter(d => d.comidas.length).map(d => {
+    const mal = d.comidas.filter(c => c.caida === 'hinchada');
+    // Si marcó qué comida la hinchó, cuentan solo esas; si no, todo lo del día
+    const todas = new Set(d.comidas.flatMap(c => [...ingredientesDe(c.texto)]));
+    const culpables = mal.length ? new Set(mal.flatMap(c => [...ingredientesDe(c.texto)])) : d.hinchada ? todas : new Set();
+    return { todas, culpables, h: mal.length > 0 || !!d.hinchada };
+  });
+  const total = ds.length, hinchados = ds.filter(d => d.h).length;
+  if (total < 10 || hinchados < 3) return { faltan: true, total, hinchados };
+  const lista = [...new Set(ds.flatMap(d => [...d.todas]))].map(p => {
+    const con = ds.filter(d => d.todas.has(p)), otros = ds.filter(d => !d.todas.has(p));
+    return { p, con: con.length, si: con.filter(d => d.culpables.has(p)).length, sin: otros.length, sinSi: otros.filter(d => d.h).length };
+  }).filter(x => x.con >= 3 && x.sin >= 3 && x.si >= 2 && x.si / x.con - x.sinSi / x.sin >= .3)
+    .sort((a, b) => (b.si / b.con - b.sinSi / b.sin) - (a.si / a.con - a.sinSi / a.sin) || b.con - a.con).slice(0, 4);
+  return { lista, total, hinchados };
+}
+function vPistas() {
+  const r = pistas();
+  const ult = Array.from({ length: 14 }, (_, i) => dia(sumar(hoyK(), -i))).filter(d => d.hinchada || d.comidas.some(c => c.caida === 'hinchada')).length;
+  return `<h2>Pistas de hinchazón</h2>` + (r.faltan
+    ? `<div class="panel"><p>${MENSAJES.pistasFaltan}</p><p class="tenue num" style="margin-top:8px">Días con comidas: ${Math.min(r.total, 10)} de 10 · Días hinchada: ${Math.min(r.hinchados, 3)} de 3</p></div>`
+    : r.lista.length ? `<div class="lista">${r.lista.map(x => `<div><h3>${esc(mayus(x.p.replace(/_/g, ' ')))}</h3><p class="tenue num">Con esto te hinchaste ${x.si} de ${x.con} días. Sin esto, ${x.sinSi} de ${x.sin}.</p></div>`).join('')}</div><p class="tenue" style="margin-top:10px">Son coincidencias, no un diagnóstico. Antes de dejar de comer algo, conversa con un profesional.</p>`
+      : `<div class="panel"><p>${MENSAJES.pistasNada}</p></div>`) +
+    (ult >= 7 ? `<div class="nota">Has estado hinchada ${ult} de los últimos 14 días. Vale la pena contárselo a un médico.</div>` : '');
 }
 let puntos = [];
 function grafico(s) {
@@ -210,9 +255,9 @@ function grafico(s) {
   const marcas = [lo, (lo + hi) / 2, hi];
   return `<svg id="grafico" viewBox="0 0 ${W} ${H}" role="img" aria-label="Promedio de peso, de ${fmt(s[0].m)} a ${fmt(s.at(-1).m)} kilos. El detalle está en la lista de abajo.">${marcas.map(v => `<line class="eje" x1="${L}" x2="${W - R}" y1="${y(v)}" y2="${y(v)}"/><text x="${L - 6}" y="${y(v) + 4}" text-anchor="end">${fmt(v)}</text>`).join('')}<text x="${L}" y="${H - 6}">${corta(t0)}</text><text x="${W - R}" y="${H - 6}" text-anchor="end">${corta(s.at(-1).k)}</text>${s.map(o => `<circle class="${o.h ? 'hin' : 'pt'}" cx="${x(o.k)}" cy="${y(o.p)}" r="3"/>`).join('')}<path class="prom" d="${s.map((o, i) => (i ? 'L' : 'M') + x(o.k).toFixed(1) + ' ' + y(o.m).toFixed(1)).join('')}"/><line class="guia" id="guia" y1="${T}" y2="${H - B}" visibility="hidden"/></svg><p class="tenue num" id="detalle">Línea: promedio de 7 días. Puntos: peso del día; vacíos, si estabas hinchada. Toca para ver un día.</p>`;
 }
-function vProgreso() {
+function vPeso() {
   let c = '';
-  if (!datos.ajustes.sinPeso) {
+  {
     const s = serie(), v = ui.rango ? s.filter(x => x.k >= sumar(hoyK(), -ui.rango)) : s;
     const med = Object.keys(datos.dias).filter(k => resumenMedidas(datos.dias[k])).sort().reverse();
     c += `<h2>Peso y medidas</h2>`;
@@ -221,10 +266,14 @@ function vProgreso() {
     c += `<button class="boton ancho" style="margin-top:14px" data-a="medidas">Anotar medidas</button>`;
     if (med.length) c += `<details class="panel" style="margin-top:14px"><summary style="min-height:28px;font-weight:600">Ver registros (${med.length})</summary>${med.map(k => `<button class="fila" style="width:100%;text-align:left;min-height:56px" data-a="medidas" data-k="${k}"><span class="crece num">${resumenMedidas(datos.dias[k])}<br><span class="tenue">${texto(k, { day: 'numeric', month: 'short', year: 'numeric' })}${datos.dias[k].hinchada ? ' · hinchada' : ''}</span></span>${ico('der')}</button>`).join('')}</details>`;
   }
+  return c;
+}
+function vProgreso() {
+  let c = datos.ajustes.sinComidas ? '' : vPistas();
   const sem = semanaDe(hoyK()), hs = habitos();
   c += `<h2>Hábitos esta semana</h2><div class="lista">${hs.map(h => { const l = sem.map(k => cumplido(h, dia(k).habitos[h.id] || 0)), n = l.filter(Boolean).length; return `<div><div class="fila entre"><h3 class="crece">${esc(h.nombre)}</h3><span class="tenue num">${n} de 7 días · basta con ${h.semana}</span></div><div class="barra" aria-hidden="true">${l.map(x => `<i class="${x ? 'si' : ''}"></i>`).join('')}</div></div>`; }).join('') || '<p class="vacio">No tienes hábitos activos.</p>'}</div>`;
   c += `<h2>Movimiento</h2><div class="panel"><p class="tenue">Esta semana</p><p class="cifra num">${fmt(minutosSemana(hoyK()), 0)} min</p><p class="tenue num">La semana pasada: ${fmt(minutosSemana(sumar(hoyK(), -7)), 0)} min</p></div>`;
-  return cabecera('Progreso') + c;
+  return cabecera('Progreso') + c + (datos.ajustes.sinPeso ? '' : vPeso());
 }
 
 function pintar() {
@@ -361,8 +410,10 @@ const A = {
   borraComida: e => { quita(ui.dia, 'comidas', e.id); listo('Borrado.'); },
   borraMovimiento: e => { quita(ui.dia, 'ejercicio', e.id); listo('Borrado.'); },
   borraMedidas: e => { const d = diaW(e.k); delete d.peso; delete d.cintura; delete d.cadera; listo('Borrado.'); },
-  caminata: e => { ui.dia = hoyK(); if (!e.v) return hojaMovimiento('', { nombre: 'Caminata' }); diaW(ui.dia).ejercicio.push({ id: nuevoId(), nombre: 'Caminata', min: +e.v, sentir: '' }); listo(MENSAJES.ejercicio(e.v)); },
-  proponer: () => { const n = Math.floor(entreDias('2026-01-05', ui.semana) / 7); const de = m => RECETAS.filter(r => r.momento === m); const al = de('almuerzo'), ce = de('cena'); const en = (l, i) => l[((i % l.length) + l.length) % l.length].id; semanaDe(ui.semana).forEach((k, i) => { const p = datos.plan[k] ||= {}; p.almuerzo ||= en(al, n * 7 + i); p.cena ||= en(ce, n * 7 + i + 1); }); listo('Semana lista. Cambia lo que quieras.'); },
+  caminata: e => { ui.dia = hoyK(); if (!e.v) return hojaMovimiento('', { nombre: 'Caminata' }); diaW(ui.dia).ejercicio.push({ id: nuevoId(), nombre: 'Caminata', min: +e.v, sentir: '' }); listo(MENSAJES.caminata[Math.floor(Math.random() * MENSAJES.caminata.length)]); },
+  nivel: () => abrir('Plan de caminatas', `<p class="tenue">Elige el que te acomode esta semana. Bajar también vale.</p><div class="fichas" style="margin-top:16px">${CAMINATAS.map(([m, d], i) => `<button data-a="ponNivel" data-v="${i}" aria-pressed="${i === datos.ajustes.nivel}">${m} min, ${d} días</button>`).join('')}</div>`),
+  ponNivel: e => { datos.ajustes.nivel = +e.v; datos.ajustes.nivelDesde = lunes(hoyK()); listo('Plan actualizado.'); },
+  proponer: () => { const n = Math.floor(entreDias('2026-01-05', ui.semana) / 7); const de = m => RECETAS.filter(r => r.momento === m && r.min <= RAPIDO); const al = de('almuerzo'), ce = de('cena'); const en = (l, i) => l[((i % l.length) + l.length) % l.length].id; semanaDe(ui.semana).forEach((k, i) => { const p = datos.plan[k] ||= {}; p.almuerzo ||= en(al, n * 7 + i); p.cena ||= en(ce, n * 7 + i + 1); }); listo('Semana lista. Cambia lo que quieras.'); },
   quitaExtra: e => { datos.compras.extras = datos.compras.extras.filter(x => x.id !== e.id); listo(); },
   ocultaHabito: e => { datos.habitos.find(h => h.id === e.id).oculto = true; listo('Quitado. Lo anotado se conserva.'); },
   recupera: e => { datos.habitos.find(h => h.id === e.id).oculto = false; listo('De vuelta en tu lista.'); },
